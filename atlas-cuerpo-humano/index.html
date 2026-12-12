@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>Atlas del Cuerpo Humano · Biología y Simulación 3D</title>
+  <meta name="description" content="Atlas anatómico interactivo en 3D en tiempo real con esqueleto, músculos, órganos y sistema venoso/linfático.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🫀</text></svg>">
+
+  <!-- Tipografías: Sans-serif limpia + Serif elegante para órganos -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,400;1,600&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="./style.css">
+
+  <!-- Three.js ES Module Import Map -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- Fondo sutil de partículas animadas 2D + WebGL -->
+  <canvas id="bgParticlesCanvas" aria-hidden="true"></canvas>
+
+  <!-- Escena 3D principal -->
+  <main id="viewportStage" class="viewport-stage">
+    <div id="webglContainer" class="webgl-container" aria-label="Visor anatómico 3D interactivo"></div>
+    <!-- Capa de etiquetas flotantes y hotspots proyectados -->
+    <div id="labelsOverlay" class="labels-overlay"></div>
+  </main>
+
+  <!-- Indicador de carga bajo demanda -->
+  <div id="loadingToast" class="loading-toast hidden" role="status" aria-live="polite">
+    <div class="spinner"></div>
+    <span id="loadingText">Cargando modelo anatómico 3D...</span>
+  </div>
+
+  <!-- HEADER SUPERIOR -->
+  <header id="appHeader" class="app-header glass-panel">
+    <div class="header-left">
+      <a href="../" class="btn-back" title="Volver al Portal Central">
+        <span aria-hidden="true">🏠</span>
+        <span class="hide-xs">Hub</span>
+      </a>
+      <div class="brand-lockup">
+        <div class="brand-emblem" aria-hidden="true">
+          <svg viewBox="0 0 36 36" fill="none">
+            <circle cx="18" cy="18" r="16" stroke="url(#emblemGrad)" stroke-width="1.6"/>
+            <path d="M18 7v22M11 14c3.5-2.5 10.5-2.5 14 0M12.5 22c3 2 8 2 11 0" stroke="#38bdf8" stroke-width="1.6" stroke-linecap="round"/>
+            <circle cx="18" cy="11.5" r="2.2" fill="#fb7185"/>
+            <defs>
+              <linearGradient id="emblemGrad" x1="2" y1="2" x2="34" y2="34">
+                <stop stop-color="#38bdf8"/>
+                <stop offset="1" stop-color="#fb7185"/>
+              </linearGradient>
+            </defs>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <h1>Atlas del cuerpo humano</h1>
+          <p class="subtitle">Biología · Simulación</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="header-actions">
+      <button id="btnSmartLabels" class="pill-btn" type="button" title="Activar o desactivar etiquetas inteligentes">
+        <span aria-hidden="true">🏷️</span>
+        <span class="hide-sm">Etiquetas inteligentes</span>
+      </button>
+      <button id="btnLearnMode" class="pill-btn" type="button" title="Modo Aprender y autoevaluación">
+        <span aria-hidden="true">🎓</span>
+        <span class="hide-sm">Aprender</span>
+      </button>
+      <div class="counter-badge" id="visibleCounterBadge" title="Estructuras 3D visibles actualmente">
+        <span class="pulse-dot"></span>
+        <span>Estructuras visibles: <strong id="visibleCountValue">242</strong></span>
+      </div>
+    </div>
+  </header>
+
+  <!-- BOTÓN FLOTANTE PARA ABRIR/CERRAR EXPLORAR EN MÓVIL/TABLET -->
+  <button id="mobileExploreToggle" class="mobile-explore-fab glass-panel" type="button" aria-expanded="true">
+    <span>🧭</span>
+    <span>Explorar</span>
+  </button>
+
+  <!-- PANEL PRINCIPAL IZQUIERDO: EXPLORAR -->
+  <aside id="explorePanel" class="explore-panel glass-panel" aria-label="Panel Explorar anatomía">
+    <div class="drawer-handle show-mobile" id="drawerHandle" aria-hidden="true"></div>
+
+    <div class="panel-top-row">
+      <h2 class="panel-heading">Explorar</h2>
+      <button id="btnCollapseExplore" class="icon-btn" type="button" title="Ocultar panel Explorar" aria-label="Ocultar panel">✕</button>
+    </div>
+
+    <!-- Barra de búsqueda -->
+    <div class="search-box">
+      <span class="search-icon" aria-hidden="true">🔍</span>
+      <input
+        id="searchInput"
+        type="search"
+        placeholder="Busca una estructura..."
+        autocomplete="off"
+        aria-label="Busca una estructura anatómica"
+      >
+      <button id="clearSearchBtn" class="clear-search hidden" type="button" aria-label="Limpiar búsqueda">✕</button>
+    </div>
+    <div id="searchResults" class="search-results hidden" role="listbox"></div>
+
+    <!-- Sección ÓRGANOS EN 3D (miniaturas circulares) -->
+    <section class="organs-showcase" aria-labelledby="organsShowcaseTitle">
+      <div class="section-label-row">
+        <h3 id="organsShowcaseTitle" class="section-micro-title">ÓRGANOS EN 3D</h3>
+        <span class="micro-hint">Toca para inspeccionar</span>
+      </div>
+      <div class="organs-thumb-grid">
+        <button class="organ-thumb-btn" data-open-organ="heart" type="button">
+          <span class="thumb-circle thumb-heart">
+            <svg viewBox="0 0 64 64" fill="none">
+              <defs>
+                <radialGradient id="gHeart" cx="40%" cy="35%" r="65%">
+                  <stop offset="0%" stop-color="#ff8fa3"/>
+                  <stop offset="55%" stop-color="#e11d48"/>
+                  <stop offset="100%" stop-color="#881337"/>
+                </radialGradient>
+              </defs>
+              <path d="M27 12c0-3 3-5 6-5s6 2 6 6v5" stroke="#fb7185" stroke-width="4" stroke-linecap="round"/>
+              <path d="M23 14l-3 6" stroke="#60a5fa" stroke-width="3.5" stroke-linecap="round"/>
+              <path d="M32 52C20 43 13 34 13 24.5 13 18 18 14 23.5 14c3.6 0 6.8 2 8.5 5 1.7-3 4.9-5 8.5-5C46 14 51 18 51 24.5 51 34 44 43 32 52z" fill="url(#gHeart)"/>
+              <path d="M28 24c2 6 6 10 11 14" stroke="#fda4af" stroke-width="1.6" stroke-linecap="round" opacity=".7"/>
+            </svg>
+          </span>
+          <span class="thumb-title">Corazón</span>
+          <span class="thumb-sci">Cor</span>
+        </button>
+
+        <button class="organ-thumb-btn" data-open-organ="brain" type="button">
+          <span class="thumb-circle thumb-brain">
+            <svg viewBox="0 0 64 64" fill="none">
+              <defs>
+                <radialGradient id="gBrain" cx="42%" cy="32%" r="68%">
+                  <stop offset="0%" stop-color="#fbcfe8"/>
+                  <stop offset="60%" stop-color="#f472b6"/>
+                  <stop offset="100%" stop-color="#9d174d"/>
+                </radialGradient>
+              </defs>
+              <path d="M31 14c-8.5 0-15 5.5-15 13.5 0 2.7.8 5 2 6.8-1.4 1.8-2 4-1.5 6.4.8 4 4.5 6.8 9 6.8h4.5V14z" fill="url(#gBrain)"/>
+              <path d="M33 14c8.5 0 15 5.5 15 13.5 0 2.7-.8 5-2 6.8 1.4 1.8 2 4 1.5 6.4-.8 4-4.5 6.8-9 6.8H33V14z" fill="url(#gBrain)" opacity=".92"/>
+              <path d="M21 24c3-2 6 1 5 4m17-4c-3-2-6 1-5 4M22 36c3 1 5-2 8-1m12 1c-3 1-5-2-8-1" stroke="#fff1f2" stroke-width="1.5" stroke-linecap="round" opacity=".65"/>
+              <path d="M32 47v6" stroke="#fbcfe8" stroke-width="3.5" stroke-linecap="round"/>
+            </svg>
+          </span>
+          <span class="thumb-title">Cerebro</span>
+          <span class="thumb-sci">Encephalon</span>
+        </button>
+
+        <button class="organ-thumb-btn" data-open-organ="lungs" type="button">
+          <span class="thumb-circle thumb-lungs">
+            <svg viewBox="0 0 64 64" fill="none">
+              <defs>
+                <radialGradient id="gLung" cx="40%" cy="30%" r="70%">
+                  <stop offset="0%" stop-color="#fda4af"/>
+                  <stop offset="60%" stop-color="#fb7185"/>
+                  <stop offset="100%" stop-color="#be123c"/>
+                </radialGradient>
+              </defs>
+              <path d="M32 10v16m0 0l-7 6m7-6l7 6" stroke="#e2e8f0" stroke-width="3" stroke-linecap="round"/>
+              <path d="M28 21c-7 2-14 11-15 22-.4 4.2 2.4 7 6.5 7H27c2 0 3-1.2 3-3.5V24c0-2-.8-3.3-2-3z" fill="url(#gLung)"/>
+              <path d="M36 21c7 2 14 11 15 22 .4 4.2-2.4 7-6.5 7H37c-2 0-3-1.2-3-3.5V24c0-2 .8-3.3 2-3z" fill="url(#gLung)" opacity=".94"/>
+            </svg>
+          </span>
+          <span class="thumb-title">Pulmones</span>
+          <span class="thumb-sci">Pulmones</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- Tabs: Regiones, Sistemas, Capas -->
+    <div class="explore-tabs" role="tablist">
+      <button class="tab-btn active" data-tab="sistemas" role="tab" aria-selected="true" type="button">Sistemas</button>
+      <button class="tab-btn" data-tab="regiones" role="tab" aria-selected="false" type="button">Regiones</button>
+      <button class="tab-btn" data-tab="capas" role="tab" aria-selected="false" type="button">Capas</button>
+    </div>
+
+    <!-- Contenido de Tabs -->
+    <div class="tab-content-scroll">
+      <!-- TAB SISTEMAS -->
+      <div id="tab-sistemas" class="tab-pane active">
+        <button id="btnAllSystems" class="all-systems-btn" type="button">
+          <span>🧬 Todos los sistemas</span>
+          <span class="badge-count" id="totalCatalogCount">609</span>
+        </button>
+
+        <ul class="system-list" id="systemList">
+          <li class="system-item active" data-system="esqueleto">
+            <button class="system-toggle-btn" type="button">
+              <span class="sys-icon">🦴</span>
+              <span class="sys-meta">
+                <span class="sys-name">Esqueleto</span>
+                <span class="sys-desc">Huesos, vértebras y cartílagos</span>
+              </span>
+              <span class="sys-count" data-count="esqueleto">242</span>
+              <span class="sys-switch" aria-hidden="true"></span>
+            </button>
+          </li>
+          <li class="system-item" data-system="musculos">
+            <button class="system-toggle-btn" type="button">
+              <span class="sys-icon">💪</span>
+              <span class="sys-meta">
+                <span class="sys-name">Músculos</span>
+                <span class="sys-desc">Sistema muscular esquelético</span>
+              </span>
+              <span class="sys-count" data-count="musculos">177</span>
+              <span class="sys-switch" aria-hidden="true"></span>
+            </button>
+          </li>
+          <li class="system-item" data-system="organos">
+            <button class="system-toggle-btn" type="button">
+              <span class="sys-icon">🫀</span>
+              <span class="sys-meta">
+                <span class="sys-name">Órganos internos</span>
+                <span class="sys-desc">Corazón, cerebro, pulmones, vísceras</span>
+              </span>
+              <span class="sys-count" data-count="organos">110</span>
+              <span class="sys-switch" aria-hidden="true"></span>
+            </button>
+          </li>
+          <li class="system-item" data-system="venoso_linfatico">
+            <button class="system-toggle-btn" type="button">
+              <span class="sys-icon">🩸</span>
+              <span class="sys-meta">
+                <span class="sys-name">Venoso / Linfático</span>
+                <span class="sys-desc">Arterias, venas, ganglios y vejiga</span>
+              </span>
+              <span class="sys-count" data-count="venoso_linfatico">80</span>
+              <span class="sys-switch" aria-hidden="true"></span>
+            </button>
+          </li>
+        </ul>
+
+        <button id="btnReplayAssemble" class="secondary-action-btn" type="button">
+          <span>✨</span> Reproducir ensamblaje óseo inicial
+        </button>
+      </div>
+
+      <!-- TAB REGIONES -->
+      <div id="tab-regiones" class="tab-pane">
+        <p class="tab-intro">Selecciona una región para enfocar la cámara y explorar sus órganos y grupos anatómicos:</p>
+        <div id="regionList" class="region-list"></div>
+      </div>
+
+      <!-- TAB CAPAS -->
+      <div id="tab-capas" class="tab-pane">
+        <p class="tab-intro">Ajusta la transparencia anatómica de cada capa para inspeccionar estructuras profundas:</p>
+        <div class="layers-controls">
+          <label class="layer-slider-row">
+            <div class="layer-row-top">
+              <span>💪 Capa Muscular</span>
+              <span id="opacityVal-musculos">100%</span>
+            </div>
+            <input type="range" min="0" max="100" value="100" data-layer-opacity="musculos">
+          </label>
+          <label class="layer-slider-row">
+            <div class="layer-row-top">
+              <span>🩸 Capa Vascular y Linfática</span>
+              <span id="opacityVal-venoso_linfatico">100%</span>
+            </div>
+            <input type="range" min="0" max="100" value="100" data-layer-opacity="venoso_linfatico">
+          </label>
+          <label class="layer-slider-row">
+            <div class="layer-row-top">
+              <span>🫀 Capa Visceral (Órganos)</span>
+              <span id="opacityVal-organos">100%</span>
+            </div>
+            <input type="range" min="0" max="100" value="100" data-layer-opacity="organos">
+          </label>
+          <label class="layer-slider-row">
+            <div class="layer-row-top">
+              <span>🦴 Capa Ósea (Esqueleto)</span>
+              <span id="opacityVal-esqueleto">100%</span>
+            </div>
+            <input type="range" min="0" max="100" value="100" data-layer-opacity="esqueleto">
+          </label>
+
+          <button id="btnXrayMode" class="secondary-action-btn" type="button">
+            <span>🩻</span> Modo Rayos X (Esqueleto translúcido)
+          </button>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- TARJETA LATERAL DERECHA: INFORMACIÓN DE ESTRUCTURA / ÓRGANO -->
+  <aside id="structureInfoPanel" class="info-panel glass-panel coral-border hidden" aria-live="polite">
+    <div class="info-header">
+      <div>
+        <span id="infoSystemPill" class="info-pill">Sistema</span>
+        <h2 id="infoTitle" class="organ-serif-title">Estructura</h2>
+        <p id="infoScientific" class="scientific-italic">Nomenclatura científica</p>
+      </div>
+      <button id="closeInfoPanel" class="icon-btn" type="button" aria-label="Cerrar ficha">✕</button>
+    </div>
+
+    <p id="infoDescription" class="info-summary"></p>
+
+    <dl class="clinical-grid">
+      <div class="clinical-row"><dt>Función</dt><dd id="infoFunction">—</dd></div>
+      <div class="clinical-row"><dt>Ubicación</dt><dd id="infoLocation">—</dd></div>
+      <div class="clinical-row"><dt>Tamaño</dt><dd id="infoSize">—</dd></div>
+      <div class="clinical-row"><dt>Peso</dt><dd id="infoWeight">—</dd></div>
+      <div class="clinical-row"><dt>Irrigación sanguínea</dt><dd id="infoBlood">—</dd></div>
+      <div class="clinical-row"><dt>Tejido / Estructura</dt><dd id="infoTissue">—</dd></div>
+    </dl>
+
+    <div id="infoNoteBox" class="info-note hidden">
+      <strong>Nota anatómica:</strong> <span id="infoNoteText"></span>
+    </div>
+
+    <div class="info-footer-actions">
+      <button id="btnFocusSelected" class="pill-btn active" type="button">🎯 Enfocar</button>
+      <button id="btnIsolateSelected" class="pill-btn" type="button">👁️ Aislar / Restaurar</button>
+      <button id="btnOpenDedicatedOrgan" class="pill-btn coral-btn hidden" type="button">🔬 Abrir Vista 3D</button>
+    </div>
+  </aside>
+
+  <!-- BARRA INFERIOR: PERSPECTIVAS, SEXO Y VISTA EXPLOSIONADA (CUERPO COMPLETO) -->
+  <footer id="bodyBottomBar" class="bottom-bar glass-panel">
+    <div class="bottom-group perspectives-group" role="group" aria-label="Perspectivas de cámara">
+      <button class="persp-btn active" data-view="front" type="button">Frente</button>
+      <button class="persp-btn" data-view="back" type="button">Atrás</button>
+      <button class="persp-btn" data-view="side" type="button">Lado</button>
+      <button class="persp-btn" data-view="perspective" type="button">Perspectiva</button>
+    </div>
+
+    <div class="bottom-divider"></div>
+
+    <div class="bottom-group sex-group" role="group" aria-label="Selector anatómico masculino o femenino">
+      <button class="sex-btn active" data-sex="male" type="button">♂ Masculino</button>
+      <button class="sex-btn" data-sex="female" type="button">♀ Femenino</button>
+    </div>
+
+    <div class="bottom-divider"></div>
+
+    <div class="bottom-group explode-group">
+      <button id="btnSeparateStructures" class="pill-btn active-outline" type="button">
+        <span>💥</span> Separar estructuras
+      </button>
+      <div class="explode-slider-wrap">
+        <input id="explodeSlider" type="range" min="0" max="100" value="0" aria-label="Porcentaje de separación de estructuras">
+        <span class="explode-stats">
+          <strong id="explodePercent">0%</strong>
+          <span class="piece-counter">· <span id="pieceCountText">242</span> pzs</span>
+        </span>
+      </div>
+      <button id="btnReassemble" class="pill-btn" type="button">
+        <span>🧲</span> Volver a armar
+      </button>
+    </div>
+  </footer>
+
+  <!-- VISTA DEDICADA DE ÓRGANOS (CORAZÓN, CEREBRO, PULMONES) -->
+  <section id="organViewOverlay" class="organ-view hidden" aria-label="Vista detallada de órgano en 3D">
+    <!-- Barra superior de Vista de Órganos -->
+    <div class="organ-topbar glass-panel">
+      <div class="organ-topbar-left">
+        <button id="btnBackToBody" class="pill-btn" type="button">
+          <span>⬅️</span> Volver al cuerpo
+        </button>
+      </div>
+      <div class="organ-topbar-controls">
+        <button id="btnOrganAutoRotate" class="pill-btn active" type="button">🔄 Giro automático</button>
+        <button id="btnOrganToggleLabels" class="pill-btn" type="button">🏷️ Ocultar etiquetas</button>
+        <button id="btnOrganResetView" class="pill-btn" type="button">🎯 Restablecer vista</button>
+        <button id="btnOrganRate" class="pill-btn" type="button">⭐ Calificar</button>
+        <button id="btnCloseOrganView" class="icon-btn" type="button" aria-label="Cerrar vista de órgano">✕</button>
+      </div>
+    </div>
+
+    <!-- Tooltip de Hotspot tocado -->
+    <div id="hotspotTooltip" class="hotspot-tooltip glass-panel hidden" role="dialog" aria-live="polite">
+      <div class="tooltip-head">
+        <span id="tooltipDot" class="tooltip-dot"></span>
+        <h4 id="tooltipTitle">Parte anatómica</h4>
+        <button id="closeTooltipBtn" class="icon-btn small" type="button" aria-label="Cerrar tooltip">✕</button>
+      </div>
+      <p id="tooltipDesc"></p>
+    </div>
+
+    <!-- Tarjeta lateral con borde rojo/coral del órgano -->
+    <aside id="organDetailCard" class="organ-detail-card glass-panel coral-border">
+      <div class="organ-card-badge">MODELO ANATÓMICO 3D</div>
+      <h2 id="organCardTitle" class="organ-serif-title">Corazón</h2>
+      <p id="organCardSci" class="scientific-italic">Cor · Musculus cardiacus</p>
+
+      <dl class="clinical-grid compact">
+        <div class="clinical-row"><dt>Función</dt><dd id="organCardFn"></dd></div>
+        <div class="clinical-row"><dt>Ubicación</dt><dd id="organCardLoc"></dd></div>
+        <div class="clinical-row"><dt>Tamaño</dt><dd id="organCardSize"></dd></div>
+        <div class="clinical-row"><dt>Peso</dt><dd id="organCardWeight"></dd></div>
+        <div class="clinical-row"><dt>Irrigación sanguínea</dt><dd id="organCardBlood"></dd></div>
+        <div class="clinical-row"><dt>Tejido / Estructura</dt><dd id="organCardTissue"></dd></div>
+      </dl>
+
+      <div class="info-note">
+        <strong>Nota:</strong> <span id="organCardNote"></span>
+      </div>
+
+      <div class="hotspot-legend">
+        <span><i class="dot-blue"></i> Puntos de referencia</span>
+        <span><i class="dot-yellow"></i> Estructuras clave</span>
+      </div>
+    </aside>
+  </section>
+
+  <!-- MODAL APRENDER (QUIZ INTERACTIVO) -->
+  <div id="learnModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="learnTitle">
+    <div class="modal-card glass-panel">
+      <div class="modal-header">
+        <div>
+          <span class="info-pill">Modo Aprender</span>
+          <h3 id="learnTitle" class="organ-serif-title">Desafío Anatómico</h3>
+        </div>
+        <button id="closeLearnModal" class="icon-btn" type="button" aria-label="Cerrar">✕</button>
+      </div>
+      <div id="learnBody" class="learn-body">
+        <div class="quiz-score-row">
+          <span id="quizProgress">Pregunta 1 de 5</span>
+          <span id="quizScore">Aciertos: 0</span>
+        </div>
+        <p id="quizQuestion" class="quiz-question"></p>
+        <div id="quizOptions" class="quiz-options"></div>
+        <div id="quizFeedback" class="quiz-feedback hidden"></div>
+        <div class="quiz-actions">
+          <button id="btnQuizHighlight" class="pill-btn" type="button">👁️ Ver en el modelo 3D</button>
+          <button id="btnQuizNext" class="pill-btn active hidden" type="button">Siguiente pregunta →</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL CALIFICAR -->
+  <div id="rateModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="rateTitle">
+    <div class="modal-card glass-panel compact-modal">
+      <div class="modal-header">
+        <h3 id="rateTitle" class="organ-serif-title">Calificar este modelo 3D</h3>
+        <button id="closeRateModal" class="icon-btn" type="button" aria-label="Cerrar">✕</button>
+      </div>
+      <p class="rate-subtitle">¿Qué tan claro y útil te resultó este modelo anatómico interactivo?</p>
+      <div class="star-row" id="starRow">
+        <button class="star-btn" data-star="1" type="button">★</button>
+        <button class="star-btn" data-star="2" type="button">★</button>
+        <button class="star-btn" data-star="3" type="button">★</button>
+        <button class="star-btn" data-star="4" type="button">★</button>
+        <button class="star-btn" data-star="5" type="button">★</button>
+      </div>
+      <p id="rateThankYou" class="rate-status">Selecciona una puntuación de 1 a 5 estrellas</p>
+    </div>
+  </div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
+
