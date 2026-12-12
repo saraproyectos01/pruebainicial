@@ -5,6 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>Atlas del Cuerpo Humano · Biología y Simulación 3D</title>
   <meta name="description" content="Atlas anatómico interactivo en 3D en tiempo real con esqueleto, músculos, órganos y sistema venoso/linfático.">
+  <script>
+    if (window.location.protocol !== 'file:' && !window.location.pathname.endsWith('/') && !window.location.pathname.split('/').pop().includes('.')) {
+      window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash);
+    }
+  </script>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🫀</text></svg>">
 
   <!-- Tipografías: Sans-serif limpia + Serif elegante para órganos -->
@@ -465,6 +470,18 @@
   </div>
 
   <script type="module" src="./js/app.js"></script>
+  <script>
+    window.addEventListener('DOMContentLoaded', () => {
+      if (window.location.protocol === 'file:') {
+        const toast = document.getElementById('loadingToast');
+        const txt = document.getElementById('loadingText');
+        if (toast && txt) {
+          txt.textContent = 'Para cargar los modelos 3D (.glb), abre el proyecto desde un servidor local (npx serve) o en Vercel.';
+          toast.classList.remove('hidden');
+        }
+      }
+    });
+  </script>
 </body>
 </html>
 

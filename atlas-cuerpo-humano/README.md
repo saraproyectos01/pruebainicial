@@ -29,8 +29,10 @@ Los módulos ES y la carga de archivos `.glb` / `.json` requieren servir la carp
 
 ### Opción 1: Node.js (`serve`)
 ```bash
-npx serve -s . -l 3000
+npx serve . -l 3000
 ```
+*(No uses `-s`, ya que este repositorio tiene múltiples proyectos en subcarpetas y `-s` redirige todas las rutas al `index.html` raíz).*
+
 Luego abre en tu navegador: `http://localhost:3000/atlas-cuerpo-humano/`
 
 ### Opción 2: Python

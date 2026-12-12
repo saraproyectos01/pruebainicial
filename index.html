@@ -414,7 +414,10 @@
 
       badge.textContent = `${projects.length} Proyecto${projects.length === 1 ? '' : 's'}`;
 
-      let cardsHtml = filtered.map(p => `
+      const isFileProtocol = window.location.protocol === 'file:';
+      let cardsHtml = filtered.map(p => {
+        const targetHref = isFileProtocol && p.path.endsWith('/') ? `${p.path}index.html` : p.path;
+        return `
         <article class="project-card">
           <div>
             <div class="card-top">
@@ -427,11 +430,12 @@
               ${p.tags.map(t => `<span class="tag">${t}</span>`).join('')}
             </div>
           </div>
-          <a href="${p.path}" class="card-btn">
+          <a href="${targetHref}" class="card-btn">
             Abrir Proyecto <span>➔</span>
           </a>
         </article>
-      `).join('');
+      `;
+      }).join('');
 
       // Tarjeta informativa para agregar nuevos proyectos
       cardsHtml += `

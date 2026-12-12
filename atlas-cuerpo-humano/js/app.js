@@ -907,9 +907,17 @@ class AtlasApp {
   }
 }
 
+window.__atlasLoaded = true;
+
 window.addEventListener('DOMContentLoaded', () => {
   const app = new AtlasApp();
   app.init().catch((err) => {
     console.error('Error inicializando Atlas del Cuerpo Humano:', err);
+    const toast = document.getElementById('loadingToast');
+    const txt = document.getElementById('loadingText');
+    if (toast && txt) {
+      txt.textContent = `Error al iniciar el Atlas 3D: ${err.message || err}`;
+      toast.classList.remove('hidden');
+    }
   });
 });
